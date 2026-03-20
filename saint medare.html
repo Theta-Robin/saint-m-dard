@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion Saint-Médard - Revenus & Dépenses</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --saint-medard-blue: #1a237e;
+            --saint-medard-red: #b71c1c;
+            --saint-medard-gold: #ffd700;
+            --saint-medard-light: #e8eaf6;
+        }
+
+        body {
+            padding: 20px;
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .saint-medard-header {
+            background: linear-gradient(135deg, var(--saint-medard-blue), var(--saint-medard-red));
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        .saint-medard-logo {
+            width: 80px;
+            height: 80px;
+            background-color: var(--saint-medard-gold);
+            border-radius: 50%;
+            display: inline-block;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--saint-medard-blue);
+        }
+
+        .tab-content {
+            padding: 20px;
+            background: white;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .role-badge {
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-size: 0.8em;
+            font-weight: bold;
+        }
+
+        .role-1 { background-color: var(--saint-medard-red); color: white; }
+        .role-2 { background-color: var(--saint-medard-blue); color: white; }
+        .role-3 { background-color: #2e7d32; color: white; }
+        .role-4 { background-color: #ff9800; color: white; }
+        .role-5 { background-color: #673ab7; color: white; }
+        .role-6 { background-color: #009688; color: white; }
+
+        .finance-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            border-left: 5px solid var(--saint-medard-blue);
+        }
+
+        .finance-card.income { border-left-color: #2e7d32; }
+        .finance-card.expense { border-left-color: var(--saint-medard-red); }
+        .finance-card.balance { border-left-color: var(--saint-medard-gold); }
+
+        .finance-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: var(--saint-medard-blue);
+        }
+
+        .finance-card.income .finance-value { color: #2e7d32; }
+        .finance-card.expense .finance-value { color: var(--saint-medard-red); }
+        .finance-card.balance .finance-value { color: var(--saint-medard-gold); }
+
+        .no-results {
+            text-align: center;
+            color: #666;
+            padding: 20px;
+            font-style: italic;
+        }
+
+        .transaction-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="saint-medard-header">
+            <div class="saint-medard-logo">SM</div>
+            <h1>Gestion du Groupe Saint-Médard</h1>
+            <p class="lead">Paroisse Saint-Médard - Revenus & Dépenses</p>
+        </div>
+
+        <!-- Onglets -->
+        <ul class="nav nav-tabs mb-4">
+            <li class="nav-item">
+                <a class="nav-link active" data-bs-toggle="tab" href="#dashboard">Tableau de bord</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" data-bs-toggle="tab" href="#members">Membres</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" data-bs-toggle="tab" href="#incomes">Revenus</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" data-bs-toggle="tab" href="#expenses">Dépenses</a>
+            </li>
+        </ul>
+
+        <!-- Contenu des onglets -->
+        <div class="tab-content">
+            <!-- Tableau de bord -->
+            <div id="dashboard" class="tab-pane fade show active">
+                <div class="row mb-4">
+                    <div class="col-md-4">
+                        <div class="finance-card income">
+                            <h4>Total Revenus</h4>
+                            <div class="finance-value" id="total-income">0.00 €</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="finance-card expense">
+                            <h4>Total Dépenses</h4>
+                            <div class="finance-value" id="total-expenses">0.00 €</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="finance-card balance">
+                            <h4>Solde Actuel</h4>
+                            <div class="finance-value" id="current-balance">0.00 €</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card mb-4">
+                            <div class="card-header bg-success text-white">
+                                <h5>Derniers Revenus</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="transaction-list" id="latest-incomes">
+                                    <div class="no-results">Aucun revenu enregistré</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card mb-4">
+                            <div class="card-header bg-danger text-white">
+                                <h5>Dernières Dépenses</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="transaction-list" id="latest-expenses">
+                                    <div class="no-results">Aucune dépense enregistrée</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Onglet Membres -->
+            <div id="members" class="tab-pane fade">
+                <div class="card mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <h5>Ajouter un membre</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">Nom et Prénom</label>
+                            <input type="text" id="member-name" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Email</label>
+                            <input type="email" id="member-email" class="form-control">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Téléphone</label>
+                            <input type="tel" id="member-phone" class="form-control">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Rôle dans le groupe</label>
+                            <select id="member-role" class="form-select">
+                                <option value="1">Responsable</option>
+                                <option value="2">Trésorier</option>
+                                <option value="3">Secrétaire</option>
+                                <option value="4">Membre actif</option>
+                                <option value="5">Membre occasionnel</option>
+                                <option value="6">Nouveau membre</option>
+                            </select>
+                        </div>
+                        <button id="add-member" class="btn btn-primary">Ajouter le membre</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                        <h5>Liste des membres</h5>
+                        <input type="text" id="search-members" class="form-control w-25" placeholder="Rechercher...">
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Nom</th>
+                                        <th>Email</th>
+                                        <th>Téléphone</th>
+                                        <th>Rôle</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="members-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Onglet Revenus -->
+            <div id="incomes" class="tab-pane fade">
+                <div class="card mb-4">
+                    <div class="card-header bg-success text-white">
+                        <h5>Ajouter un revenu</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">Source du revenu</label>
+                            <select id="income-source" class="form-select">
+                                <option value="Don">Don</option>
+                                <option value="Cotisation">Cotisation annuelle</option>
+                                <option value="Quête">Quête dominicale</option>
+                                <option value="Vente">Vente (livrets, cierges)</option>
+                                <option value="Subvention">Subvention mairie</option>
+                                <option value="Autre">Autre</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <input type="text" id="income-description" class="form-control" placeholder="Ex: Don de M. Dupont">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Montant (€)</label>
+                            <input type="number" id="income-amount" class="form-control" min="0" step="0.01" required placeholder="Ex: 50.00">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Date</label>
+                            <input type="date" id="income-date" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Membre associé (optionnel)</label>
+                            <select id="income-member" class="form-select">
+                                <option value="">Aucun</option>
+                                <!-- Les membres seront chargés dynamiquement -->
+                            </select>
+                        </div>
+                        <button id="add-income" class="btn btn-success">Enregistrer le revenu</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                        <h5>Liste des revenus</h5>
+                        <input type="text" id="search-incomes" class="form-control w-25" placeholder="Rechercher...">
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Source</th>
+                                        <th>Description</th>
+                                        <th>Montant</th>
+                                        <th>Membre</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="incomes-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Onglet Dépenses -->
+            <div id="expenses" class="tab-pane fade">
+                <div class="card mb-4">
+                    <div class="card-header bg-danger text-white">
+                        <h5>Ajouter une dépense</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <input type="text" id="expense-description" class="form-control" required placeholder="Ex: Achat de cierges">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Montant (€)</label>
+                            <input type="number" id="expense-amount" class="form-control" min="0" step="0.01" required placeholder="Ex: 150.50">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Date</label>
+                            <input type="date" id="expense-date" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Catégorie</label>
+                            <select id="expense-category" class="form-select">
+                                <option value="Culte">Culte (cierges, hosties, etc.)</option>
+                                <option value="Événements">Événements paroissiaux</option>
+                                <option value="Maintenance">Maintenance de l'église</option>
+                                <option value="Dons">Dons et charité</option>
+                                <option value="Administration">Administration</option>
+                                <option value="Autres">Autres</option>
+                            </select>
+                        </div>
+                        <button id="add-expense" class="btn btn-danger">Enregistrer la dépense</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+                        <h5>Liste des dépenses</h5>
+                        <input type="text" id="search-expenses" class="form-control w-25" placeholder="Rechercher...">
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Description</th>
+                                        <th>Catégorie</th>
+                                        <th>Montant</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="expenses-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialisation de Supabase
+        const supabaseUrl = 'https://lezhgljjujswkohijenl.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxlemhnbGpqdWpzd2tvaGlqZW5sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwMjM4MjYsImV4cCI6MjA4OTU5OTgyNn0.lfrhp7KaNY7x_yacE1NFamkwMh96Q0OFh2L8CXxHs7Q';
+        const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        // Fonctions utilitaires
+        function getRoleName(roleId) {
+            const roles = {
+                1: "Responsable",
+                2: "Trésorier",
+                3: "Secrétaire",
+                4: "Membre actif",
+                5: "Membre occasionnel",
+                6: "Nouveau membre"
+            };
+            return roles[roleId] || "Inconnu";
+        }
+
+        function formatDate(dateString) {
+            const options = { year: 'numeric', month: 'long', day: 'numeric' };
+            return new Date(dateString).toLocaleDateString('fr-FR', options);
+        }
+
+        function formatCurrency(amount) {
+            return new Intl.NumberFormat('fr-FR', {
+                style: 'currency',
+                currency: 'EUR'
+            }).format(amount);
+        }
+
+        // Fonctions de gestion des membres
+        async function loadMembers() {
+            const { data, error } = await supabaseClient
+                .from('members')
+                .select('*')
+                .order('name', { ascending: true });
+
+            if (error) {
+                console.error('Erreur lors du chargement des membres:', error);
+                return [];
+            }
+            return data || [];
+        }
+
+        async function addMember() {
+            const name = document.getElementById('member-name').value.trim();
+            const email = document.getElementById('member-email').value.trim();
+            const phone = document.getElementById('member-phone').value.trim();
+            const role = parseInt(document.getElementById('member-role').value);
+
+            if (!name) {
+                alert("Le nom est obligatoire");
+                return;
+            }
+
+            const { error } = await supabaseClient
+                .from('members')
+                .insert([{
+                    name,
+                    email: email || null,
+                    phone: phone || null,
+                    role
+                }]);
+
+            if (error) {
+                console.error('Erreur lors de l\'ajout du membre:', error);
+                alert("Erreur lors de l'ajout du membre");
+                return;
+            }
+
+            // Réinitialisation du formulaire
+            document.getElementById('member-name').value = '';
+            document.getElementById('member-email').value = '';
+            document.getElementById('member-phone').value = '';
+            document.getElementById('member-role').value = '1';
+
+            await updateMembersList();
+            await updateDashboard();
+        }
+
+        async function deleteMember(id) {
+            if (!confirm("Êtes-vous sûr de vouloir supprimer ce membre ?")) return;
+
+            const { error } = await supabaseClient
+                .from('members')
+                .delete()
+                .eq('id', id);
+
+            if (error) {
+                console.error('Erreur lors de la suppression du membre:', error);
+                alert("Erreur lors de la suppression du membre");
+                return;
+            }
+
+            await updateMembersList();
+            await updateDashboard();
+        }
+
+        async function updateMembersList(filter = '') {
+            const members = await loadMembers();
+            const membersList = document.getElementById('members-list');
+            membersList.innerHTML = '';
+
+            const filteredMembers = members.filter(member =>
+                member.name.toLowerCase().includes(filter.toLowerCase()) ||
+                member.email?.toLowerCase().includes(filter.toLowerCase()) ||
+                member.phone?.includes(filter) ||
+                getRoleName(member.role).toLowerCase().includes(filter.toLowerCase())
+            );
+
+            if (filteredMembers.length === 0) {
+                membersList.innerHTML = '<tr><td colspan="5" class="no-results">Aucun membre trouvé</td></tr>';
+                return;
+            }
+
+            filteredMembers.forEach(member => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${member.name}</td>
+                    <td>${member.email || '-'}</td>
+                    <td>${member.phone || '-'}</td>
+                    <td><span class="role-badge role-${member.role}">${getRoleName(member.role)}</span></td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" onclick="deleteMember(${member.id})">Supprimer</button>
+                    </td>
+                `;
+                membersList.appendChild(row);
+            });
+
+            // Mise à jour de la liste des membres dans le formulaire de revenus
+            await updateIncomeMemberSelect();
+        }
+
+        async function updateIncomeMemberSelect() {
+            const members = await loadMembers();
+            const memberSelect = document.getElementById('income-member');
+            memberSelect.innerHTML = '<option value="">Aucun</option>';
+
+            members.forEach(member => {
+                const option = document.createElement('option');
+                option.value = member.id;
+                option.textContent = member.name;
+                memberSelect.appendChild(option);
+            });
+        }
+
+        // Fonctions de gestion des revenus
+        async function loadIncomes() {
+            const { data, error } = await supabaseClient
+                .from('incomes')
+                .select('*, member:members(name)')
+                .order('date', { ascending: false });
+
+            if (error) {
+                console.error('Erreur lors du chargement des revenus:', error);
+                return [];
+            }
+            return data || [];
+        }
+
+        async function addIncome() {
+            const source = document.getElementById('income-source').value;
+            const description = document.getElementById('income-description').value.trim();
+            const amount = parseFloat(document.getElementById('income-amount').value);
+            const date = document.getElementById('income-date').value;
+            const memberId = document.getElementById('income-member').value || null;
+
+            if (isNaN(amount) || amount <= 0 || !date) {
+                alert("Veuillez remplir tous les champs correctement");
+                return;
+            }
+
+            const { error } = await supabaseClient
+                .from('incomes')
+                .insert([{
+                    source,
+                    description: description || null,
+                    amount,
+                    date,
+                    member_id: memberId
+                }]);
+
+            if (error) {
+                console.error('Erreur lors de l\'ajout du revenu:', error);
+                alert("Erreur lors de l'ajout du revenu");
+                return;
+            }
+
+            // Réinitialisation du formulaire
+            document.getElementById('income-description').value = '';
+            document.getElementById('income-amount').value = '';
+            document.getElementById('income-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('income-member').value = '';
+
+            await updateIncomesList();
+            await updateDashboard();
+        }
+
+        async function deleteIncome(id) {
+            if (!confirm("Êtes-vous sûr de vouloir supprimer ce revenu ?")) return;
+
+            const { error } = await supabaseClient
+                .from('incomes')
+                .delete()
+                .eq('id', id);
+
+            if (error) {
+                console.error('Erreur lors de la suppression du revenu:', error);
+                alert("Erreur lors de la suppression du revenu");
+                return;
+            }
+
+            await updateIncomesList();
+            await updateDashboard();
+        }
+
+        async function updateIncomesList(filter = '') {
+            const incomes = await loadIncomes();
+            const incomesList = document.getElementById('incomes-list');
+            incomesList.innerHTML = '';
+
+            const filteredIncomes = incomes.filter(income =>
+                income.source.toLowerCase().includes(filter.toLowerCase()) ||
+                income.description?.toLowerCase().includes(filter.toLowerCase()) ||
+                formatCurrency(income.amount).includes(filter) ||
+                income.member?.name?.toLowerCase().includes(filter.toLowerCase()) ||
+                formatDate(income.date).toLowerCase().includes(filter.toLowerCase())
+            );
+
+            if (filteredIncomes.length === 0) {
+                incomesList.innerHTML = '<tr><td colspan="6" class="no-results">Aucun revenu trouvé</td></tr>';
+                return;
+            }
+
+            filteredIncomes.forEach(income => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${formatDate(income.date)}</td>
+                    <td>${income.source}</td>
+                    <td>${income.description || '-'}</td>
+                    <td>${formatCurrency(income.amount)}</td>
+                    <td>${income.member?.name || '-'}</td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" onclick="deleteIncome(${income.id})">Supprimer</button>
+                    </td>
+                `;
+                incomesList.appendChild(row);
+            });
+        }
+
+        // Fonctions de gestion des dépenses
+        async function loadExpenses() {
+            const { data, error } = await supabaseClient
+                .from('expenses')
+                .select('*')
+                .order('date', { ascending: false });
+
+            if (error) {
+                console.error('Erreur lors du chargement des dépenses:', error);
+                return [];
+            }
+            return data || [];
+        }
+
+        async function addExpense() {
+            const description = document.getElementById('expense-description').value.trim();
+            const amount = parseFloat(document.getElementById('expense-amount').value);
+            const date = document.getElementById('expense-date').value;
+            const category = document.getElementById('expense-category').value;
+
+            if (!description || isNaN(amount) || amount <= 0 || !date) {
+                alert("Veuillez remplir tous les champs correctement");
+                return;
+            }
+
+            const { error } = await supabaseClient
+                .from('expenses')
+                .insert([{
+                    description,
+                    amount,
+                    date,
+                    category
+                }]);
+
+            if (error) {
+                console.error('Erreur lors de l\'ajout de la dépense:', error);
+                alert("Erreur lors de l'ajout de la dépense");
+                return;
+            }
+
+            // Réinitialisation du formulaire
+            document.getElementById('expense-description').value = '';
+            document.getElementById('expense-amount').value = '';
+            document.getElementById('expense-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('expense-category').value = 'Culte';
+
+            await updateExpensesList();
+            await updateDashboard();
+        }
+
+        async function deleteExpense(id) {
+            if (!confirm("Êtes-vous sûr de vouloir supprimer cette dépense ?")) return;
+
+            const { error } = await supabaseClient
+                .from('expenses')
+                .delete()
+                .eq('id', id);
+
+            if (error) {
+                console.error('Erreur lors de la suppression de la dépense:', error);
+                alert("Erreur lors de la suppression de la dépense");
+                return;
+            }
+
+            await updateExpensesList();
+            await updateDashboard();
+        }
+
+        async function updateExpensesList(filter = '') {
+            const expenses = await loadExpenses();
+            const expensesList = document.getElementById('expenses-list');
+            expensesList.innerHTML = '';
+
+            const filteredExpenses = expenses.filter(expense =>
+                expense.description.toLowerCase().includes(filter.toLowerCase()) ||
+                expense.category.toLowerCase().includes(filter.toLowerCase()) ||
+                formatCurrency(expense.amount).includes(filter) ||
+                formatDate(expense.date).toLowerCase().includes(filter.toLowerCase())
+            );
+
+            if (filteredExpenses.length === 0) {
+                expensesList.innerHTML = '<tr><td colspan="5" class="no-results">Aucune dépense trouvée</td></tr>';
+                return;
+            }
+
+            filteredExpenses.forEach(expense => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${formatDate(expense.date)}</td>
+                    <td>${expense.description}</td>
+                    <td>${expense.category}</td>
+                    <td>${formatCurrency(expense.amount)}</td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" onclick="deleteExpense(${expense.id})">Supprimer</button>
+                    </td>
+                `;
+                expensesList.appendChild(row);
+            });
+        }
+
+        // Fonction de mise à jour du tableau de bord
+        async function updateDashboard() {
+            const incomes = await loadIncomes();
+            const expenses = await loadExpenses();
+
+            // Calcul des totaux
+            const totalIncome = incomes.reduce((total, income) => total + income.amount, 0);
+            const totalExpenses = expenses.reduce((total, expense) => total + expense.amount, 0);
+            const currentBalance = totalIncome - totalExpenses;
+
+            // Mise à jour des cartes
+            document.getElementById('total-income').textContent = formatCurrency(totalIncome);
+            document.getElementById('total-expenses').textContent = formatCurrency(totalExpenses);
+            document.getElementById('current-balance').textContent = formatCurrency(currentBalance);
+
+            // Mise à jour des dernières transactions
+            updateLatestTransactions(incomes, expenses);
+        }
+
+        function updateLatestTransactions(incomes, expenses) {
+            // Derniers revenus
+            const latestIncomesDiv = document.getElementById('latest-incomes');
+            latestIncomesDiv.innerHTML = '';
+
+            if (incomes.length === 0) {
+                latestIncomesDiv.innerHTML = '<div class="no-results">Aucun revenu enregistré</div>';
+            } else {
+                const lastIncomes = incomes.slice(0, 5);
+                lastIncomes.forEach(income => {
+                    const incomeItem = document.createElement('div');
+                    incomeItem.className = 'list-group-item d-flex justify-content-between align-items-center';
+                    incomeItem.innerHTML = `
+                        <div>
+                            <strong>${income.source}</strong>
+                            <div class="text-muted small">${income.description || 'Aucune description'}</div>
+                            <div class="text-muted small">${income.member?.name || 'Aucun membre associé'}</div>
+                        </div>
+                        <span class="badge bg-success rounded-pill">${formatCurrency(income.amount)}</span>
+                    `;
+                    latestIncomesDiv.appendChild(incomeItem);
+                });
+            }
+
+            // Dernières dépenses
+            const latestExpensesDiv = document.getElementById('latest-expenses');
+            latestExpensesDiv.innerHTML = '';
+
+            if (expenses.length === 0) {
+                latestExpensesDiv.innerHTML = '<div class="no-results">Aucune dépense enregistrée</div>';
+            } else {
+                const lastExpenses = expenses.slice(0, 5);
+                lastExpenses.forEach(expense => {
+                    const expenseItem = document.createElement('div');
+                    expenseItem.className = 'list-group-item d-flex justify-content-between align-items-center';
+                    expenseItem.innerHTML = `
+                        <div>
+                            <strong>${expense.description}</strong>
+                            <div class="text-muted small">${expense.category}</div>
+                        </div>
+                        <span class="badge bg-danger rounded-pill">${formatCurrency(expense.amount)}</span>
+                    `;
+                    latestExpensesDiv.appendChild(expenseItem);
+                });
+            }
+        }
+
+        // Initialisation
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Chargement initial des données
+            await updateMembersList();
+            await updateIncomesList();
+            await updateExpensesList();
+            await updateDashboard();
+
+            // Configuration des dates par défaut
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('income-date').value = today;
+            document.getElementById('expense-date').value = today;
+
+            // Événements
+            document.getElementById('add-member').addEventListener('click', addMember);
+            document.getElementById('add-income').addEventListener('click', addIncome);
+            document.getElementById('add-expense').addEventListener('click', addExpense);
+
+            // Recherche
+            document.getElementById('search-members').addEventListener('input', (e) => {
+                updateMembersList(e.target.value);
+            });
+            document.getElementById('search-incomes').addEventListener('input', (e) => {
+                updateIncomesList(e.target.value);
+            });
+            document.getElementById('search-expenses').addEventListener('input', (e) => {
+                updateExpensesList(e.target.value);
+            });
+
+            // Gestion des onglets
+            const tabEl = document.querySelectorAll('a[data-bs-toggle="tab"]');
+            tabEl.forEach(tab => {
+                tab.addEventListener('shown.bs.tab', async event => {
+                    if (event.target.getAttribute('href') === '#incomes') {
+                        await updateIncomeMemberSelect();
+                    }
+                });
+            });
+        });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
